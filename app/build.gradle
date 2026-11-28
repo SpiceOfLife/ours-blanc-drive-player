@@ -1,0 +1,50 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "app.oursblanc.driveplayer"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "app.oursblanc.driveplayer"
+        minSdk 10          // Android 2.3.3+ (Xperia ray SO-03C runs 2.3.4)
+        //noinspection ExpiredTargetSdkVersion — built for Android 2.3 devices
+        targetSdk 10       // keeps the hardware MENU key and pre-runtime-permission behaviour
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    // Release key from the environment (GitHub Secrets in CI); debug key otherwise.
+    def ksPath = System.getenv("PLAYER_KEYSTORE")
+    def ksPass = System.getenv("PLAYER_KEYSTORE_PASSWORD")
+    def hasKey = ksPath != null && ksPass != null && file(ksPath).exists()
+
+    signingConfigs {
+        if (hasKey) {
+            player {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias "ours-blanc-ray"   // same key as the RAY_* secrets
+                keyPassword ksPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig hasKey ? signingConfigs.player : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

@@ -1,0 +1,70 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK (preinstalled on the runner)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.7"
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.RAY_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/player.keystore"
+            echo "PLAYER_KEYSTORE=$RUNNER_TEMP/player.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::RAY_KEYSTORE_B64 secret not set; APK is signed with a temporary debug key."
+          fi
+
+      - name: Build APK
+        env:
+          PLAYER_KEYSTORE_PASSWORD: ${{ secrets.RAY_KEYSTORE_PASSWORD }}
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Version
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT";
+          else echo "version=0.1.0-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Collect
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/ours-blanc-drive-player-${{ steps.v.outputs.version }}.apk"
+          cp tools/link_drive.py dist/
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ours-blanc-drive-player-${{ steps.v.outputs.version }}
+          path: dist/*
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
