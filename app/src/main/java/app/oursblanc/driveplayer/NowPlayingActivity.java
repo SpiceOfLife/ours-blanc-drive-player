@@ -42,8 +42,8 @@ public class NowPlayingActivity extends Activity implements PlayerService.Listen
         root.addView(col, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1f));
 
         // Artwork placeholder: rounded gradient square with a big note
-        TextView art = Ui.text(this, "♫", 96, 0xCCFFFFFF, false);
-        art.setGravity(Gravity.CENTER);
+        IconButton art = new IconButton(this, IconButton.NOTE, 0, 0xCCFFFFFF, null);
+        art.setClickable(false);
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{Theme.ORANGE, Theme.PINK});
         g.setCornerRadius(Theme.dpf(20));
@@ -84,10 +84,9 @@ public class NowPlayingActivity extends Activity implements PlayerService.Listen
 
         LinearLayout transport = new LinearLayout(this);
         transport.setGravity(Gravity.CENTER);
-        TextView prev = Ui.plainButton(this, "◀◀", Theme.LABEL, cmd(PlayerService.ACTION_PREV));
-        playButton = Ui.button(this, "▶", Theme.ORANGE, cmd(PlayerService.ACTION_TOGGLE));
-        playButton.setTextSize(22);
-        TextView next = Ui.plainButton(this, "▶▶", Theme.LABEL, cmd(PlayerService.ACTION_NEXT));
+        IconButton prev = new IconButton(this, IconButton.PREV, 0, Theme.LABEL, cmd(PlayerService.ACTION_PREV));
+        playButton = new IconButton(this, IconButton.PLAY, Theme.ORANGE, Theme.LABEL, cmd(PlayerService.ACTION_TOGGLE));
+        IconButton next = new IconButton(this, IconButton.NEXT, 0, Theme.LABEL, cmd(PlayerService.ACTION_NEXT));
         transport.addView(prev, new LinearLayout.LayoutParams(Theme.dp(72), Theme.dp(56)));
         transport.addView(playButton, Ui.margins(Theme.dp(96), Theme.dp(64), 18, 0, 18, 0));
         transport.addView(next, new LinearLayout.LayoutParams(Theme.dp(72), Theme.dp(56)));
@@ -156,7 +155,7 @@ public class NowPlayingActivity extends Activity implements PlayerService.Listen
         folder.setText(PlayerService.folder());
         String st = PlayerService.isPreparing() ? "Loading…" : PlayerService.status();
         status.setText(st);
-        playButton.setText(PlayerService.isPlaying() ? "❚❚" : "▶");
+        playButton.setKind(PlayerService.isPlaying() ? IconButton.PAUSE : IconButton.PLAY);
         updateTime();
     }
 

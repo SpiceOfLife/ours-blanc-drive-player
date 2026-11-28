@@ -164,20 +164,18 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         miniStatus.setPadding(0, Theme.dp(3), 0, 0);
         texts.addView(miniStatus);
         bar.addView(texts, new LinearLayout.LayoutParams(0, Ui.WRAP, 1f));
-        miniButton = Ui.button(this, "▶", Theme.ORANGE, new View.OnClickListener() {
+        miniButton = new IconButton(this, IconButton.PLAY, Theme.ORANGE, Theme.LABEL, new View.OnClickListener() {
             public void onClick(View v) {
                 if (PlayerService.current() != null) PlayerService.command(MainActivity.this, PlayerService.ACTION_TOGGLE);
             }
         });
-        miniButton.setPadding(0, Theme.dp(8), 0, Theme.dp(8));
-        bar.addView(miniButton, new LinearLayout.LayoutParams(Theme.dp(52), Ui.WRAP));
-        TextView next = Ui.plainButton(this, "▶▶", Theme.LABEL, new View.OnClickListener() {
+        bar.addView(miniButton, new LinearLayout.LayoutParams(Theme.dp(50), Theme.dp(42)));
+        IconButton next = new IconButton(this, IconButton.NEXT, Theme.ELEVATED, Theme.LABEL, new View.OnClickListener() {
             public void onClick(View v) {
                 if (PlayerService.current() != null) PlayerService.command(MainActivity.this, PlayerService.ACTION_NEXT);
             }
         });
-        next.setTextSize(12);
-        bar.addView(next, Ui.margins(Theme.dp(52), Ui.WRAP, 8, 0, 0, 0));
+        bar.addView(next, Ui.margins(Theme.dp(50), Theme.dp(42), 8, 0, 0, 0));
         bar.setClickable(true);
         bar.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -193,7 +191,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         miniTitle.setText(t == null ? "Not playing" : t.title());
         String st = PlayerService.status();
         miniStatus.setText(t == null ? "Tap a song to play its folder" : (st.length() > 0 ? st : PlayerService.folder()));
-        miniButton.setText(PlayerService.isPlaying() ? "❚❚" : "▶");
+        miniButton.setKind(PlayerService.isPlaying() ? IconButton.PAUSE : IconButton.PLAY);
         adapter.notifyDataSetChanged();
     }
 
