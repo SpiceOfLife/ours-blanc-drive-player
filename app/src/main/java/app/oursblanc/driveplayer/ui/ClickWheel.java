@@ -53,7 +53,9 @@ public class ClickWheel extends View {
 
     private float cx() { return getWidth() / 2f; }
     private float cy() { return getHeight() / 2f; }
-    private float outer() { return Math.min(getWidth(), getHeight()) / 2f - Theme.dpf(6); }
+    /** iPod nano proportions: the wheel uses ~76% of the space it is given. */
+    private static final float SIZE = 0.76f, K = 0.82f;
+    private float outer() { return (Math.min(getWidth(), getHeight()) / 2f - Theme.dpf(6)) * SIZE; }
     private float inner() { return outer() * 0.37f; }
 
     @Override
@@ -87,22 +89,22 @@ public class ClickWheel extends View {
         int fg = 0xFFE5E5EA;
         float mid = (R + r) / 2f;
         paint.setColor(fg);
-        paint.setTextSize(Theme.dpf(15));
-        c.drawText("MENU", x, y - mid + Theme.dpf(5), paint);
-        float s = Theme.dpf(9);
+        paint.setTextSize(Theme.dpf(15) * K);
+        c.drawText("MENU", x, y - mid + Theme.dpf(5) * K, paint);
+        float s = Theme.dpf(9) * K;
         // ⏭ right
         tri(c, x + mid - s * 0.9f, y, s, true);
         tri(c, x + mid, y, s, true);
-        c.drawRect(x + mid + s * 0.85f, y - s / 2, x + mid + s * 0.85f + Theme.dpf(2.2f), y + s / 2, paint);
+        c.drawRect(x + mid + s * 0.85f, y - s / 2, x + mid + s * 0.85f + Theme.dpf(2.2f) * K, y + s / 2, paint);
         // ⏮ left
         tri(c, x - mid + s * 0.9f, y, s, false);
         tri(c, x - mid, y, s, false);
-        c.drawRect(x - mid - s * 0.85f - Theme.dpf(2.2f), y - s / 2, x - mid - s * 0.85f, y + s / 2, paint);
+        c.drawRect(x - mid - s * 0.85f - Theme.dpf(2.2f) * K, y - s / 2, x - mid - s * 0.85f, y + s / 2, paint);
         // ▶❚❚ bottom
         float by = y + mid;
         tri(c, x - s * 1.1f, by, s, true);
-        c.drawRect(x + s * 0.15f, by - s / 2, x + s * 0.15f + Theme.dpf(2.6f), by + s / 2, paint);
-        c.drawRect(x + s * 0.6f, by - s / 2, x + s * 0.6f + Theme.dpf(2.6f), by + s / 2, paint);
+        c.drawRect(x + s * 0.15f, by - s / 2, x + s * 0.15f + Theme.dpf(2.6f) * K, by + s / 2, paint);
+        c.drawRect(x + s * 0.6f, by - s / 2, x + s * 0.6f + Theme.dpf(2.6f) * K, by + s / 2, paint);
     }
 
     private void tri(Canvas c, float bx, float cy, float s, boolean right) {
