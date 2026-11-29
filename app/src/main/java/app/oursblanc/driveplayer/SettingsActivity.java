@@ -113,7 +113,11 @@ public class SettingsActivity extends Activity {
         haptic.addView(new Toggle(this, Prefs.haptics(), new Toggle.OnToggle() {
             public void onToggle(boolean on) { Prefs.setHaptics(on); }
         }));
-        col.addView(Ui.groupOf(this, click, haptic));
+        LinearLayout lock = Ui.row(this, "Controls on lock screen", null, false, null);
+        lock.addView(new Toggle(this, Prefs.lockScreen(), new Toggle.OnToggle() {
+            public void onToggle(boolean on) { Prefs.setLockScreen(on); }
+        }));
+        col.addView(Ui.groupOf(this, click, haptic, lock));
         col.addView(Ui.footer(this, "Turn: scroll (volume on Now Playing). Centre: select (scrub on Now Playing). "
                 + "Hold centre: Download / On-The-Go / Shuffle. MENU: back, hold for the main menu. "
                 + "Hold Play/Pause: stop. Hold Next / Previous: fast-forward / rewind."));

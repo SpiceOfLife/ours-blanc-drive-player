@@ -40,6 +40,17 @@
             android:exported="true"
             android:screenOrientation="portrait" />
 
+        <!-- Playback controls over the lock screen; own task so unlocking returns to whatever was open. -->
+        <activity
+            android:name=".LockScreenActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
+            android:taskAffinity="app.oursblanc.driveplayer.lock"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
         <service
             android:name=".PlayerService"
             android:exported="false" />

@@ -32,6 +32,9 @@ public final class Prefs {
     public static boolean downloadWifiOnly() { return sp.getBoolean("dlWifi", true); }
     public static void setDownloadWifiOnly(boolean v) { sp.edit().putBoolean("dlWifi", v).commit(); }
 
+    public static boolean lockScreen() { return sp.getBoolean("lockScreen", true); }
+    public static void setLockScreen(boolean v) { sp.edit().putBoolean("lockScreen", v).commit(); }
+
     public static boolean clicker() { return sp.getBoolean("clicker", true); }
     public static void setClicker(boolean v) { sp.edit().putBoolean("clicker", v).commit(); }
 

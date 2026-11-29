@@ -145,7 +145,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     private boolean playing, preparing, pausedByFocus, foreground;
     private int skipped;
     private int duration;
-    private BroadcastReceiver noisy;
+    private BroadcastReceiver noisy, screenOff;
 
     @Override
     public void onCreate() {
@@ -162,6 +162,17 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
             public void onReceive(Context c, Intent i) { if (playing) pause(); }
         };
         registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        // Lock-screen controls: show our controller over the keyguard when the screen goes off
+        screenOff = new BroadcastReceiver() {
+            public void onReceive(Context c, Intent i) {
+                if (Prefs.lockScreen() && current() != null && (playing || preparing || player != null)) {
+                    startActivity(new Intent(PlayerService.this, LockScreenActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                                    | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS));
+                }
+            }
+        };
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
 
     @Override
@@ -182,6 +193,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     public void onDestroy() {
         releasePlayer();
         unregisterReceiver(noisy);
+        unregisterReceiver(screenOff);
         audio.unregisterMediaButtonEventReceiver(new ComponentName(this, MediaButtonReceiver.class));
         audio.abandonAudioFocus(this);
         running = null;
