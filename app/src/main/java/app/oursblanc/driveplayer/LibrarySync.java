@@ -107,6 +107,8 @@ public final class LibrarySync {
             db.endTransaction();
         }
 
+        syncFolderImages(l, db);
+
         final String root = Prefs.libraryRoot();
         final long now = System.currentTimeMillis();
         final int[] count = {0};
@@ -160,6 +162,50 @@ public final class LibrarySync {
         // Remove songs that disappeared from Drive (their downloaded files stay on the SD card)
         db.delete("tracks", "seen IS NULL OR seen < ?", new String[]{String.valueOf(now)});
         return count[0];
+    }
+
+    private static final String[] COVER_WORDS = {"cover", "folder", "front", "albumart", "jacket", "artwork"};
+
+    /** Remember cover.jpg / folder.jpg-style images next to the music, one per folder. */
+    private static void syncFolderImages(final Listener l, final SQLiteDatabase db) throws IOException, JSONException {
+        report(l, "Looking for cover images\u2026");
+        StringBuilder q = new StringBuilder("mimeType contains 'image/' and trashed = false and (");
+        for (int i = 0; i < COVER_WORDS.length; i++) {
+            if (i > 0) q.append(" or ");
+            q.append("name contains '").append(COVER_WORDS[i]).append("'");
+        }
+        q.append(")");
+        final Map<String, String[]> best = new HashMap<String, String[]>(); // folder -> {fileId, name, rank}
+        listAll(q.toString(), "nextPageToken,files(id,name,parents)", new PageHandler() {
+            public void onPage(JSONArray arr) throws JSONException {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject f = arr.getJSONObject(i);
+                    String parent = firstParent(f);
+                    if (parent == null) continue;
+                    String name = f.optString("name", "").toLowerCase(java.util.Locale.US);
+                    int rank = 9;
+                    for (int w = 0; w < COVER_WORDS.length; w++) if (name.startsWith(COVER_WORDS[w])) { rank = w; break; }
+                    if (rank == 9) for (int w = 0; w < COVER_WORDS.length; w++) if (name.contains(COVER_WORDS[w])) { rank = 5 + w; break; }
+                    String[] cur = best.get(parent);
+                    if (cur == null || rank < Integer.parseInt(cur[2])) best.put(parent, new String[]{f.getString("id"), name, String.valueOf(rank)});
+                }
+            }
+        });
+        db.beginTransaction();
+        try {
+            db.delete("folder_images", null, null);
+            for (Map.Entry<String, String[]> e : best.entrySet()) {
+                ContentValues v = new ContentValues();
+                v.put("folder_id", e.getKey());
+                v.put("file_id", e.getValue()[0]);
+                v.put("name", e.getValue()[1]);
+                v.put("rank", Integer.parseInt(e.getValue()[2]));
+                db.insert("folder_images", null, v);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     private static void pause() {

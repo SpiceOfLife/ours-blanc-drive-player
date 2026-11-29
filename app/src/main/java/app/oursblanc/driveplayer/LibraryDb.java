@@ -25,7 +25,7 @@ public final class LibraryDb extends SQLiteOpenHelper {
 
     public static LibraryDb get() { return instance; }
 
-    private LibraryDb(Context c) { super(c, "library.db", null, 1); }
+    private LibraryDb(Context c) { super(c, "library.db", null, 2); }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
@@ -38,10 +38,67 @@ public final class LibraryDb extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX t_folder ON tracks(folder_id)");
         db.execSQL("CREATE TABLE folders (id TEXT PRIMARY KEY, name TEXT, parent TEXT)");
         db.execSQL("CREATE TABLE otg (pos INTEGER PRIMARY KEY AUTOINCREMENT, track_id TEXT)");
+        createArtTables(db);
+    }
+
+    private static void createArtTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS art_tried (album_key TEXT PRIMARY KEY)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS folder_images (folder_id TEXT PRIMARY KEY, file_id TEXT, name TEXT, rank INTEGER)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int o, int n) { }
+    public void onUpgrade(SQLiteDatabase db, int o, int n) {
+        if (o < 2) {
+            createArtTables(db);
+            // v0.2.x skipped MP4 tags; read those files again for titles and artwork
+            db.execSQL("UPDATE tracks SET tagged = 0 WHERE name LIKE '%.m4a' OR name LIKE '%.mp4' OR name LIKE '%.aac'");
+        }
+    }
+
+    // ------------------------------------------------------------------ artwork bookkeeping
+
+    /** One representative song per album that hasn't been through the artwork pass yet. */
+    public List<Song> artCandidates(int limit) {
+        return songs("album_key NOT IN (SELECT album_key FROM art_tried) GROUP BY album_key", null, "album_key LIMIT " + limit);
+    }
+
+    public int artPending() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(DISTINCT album_key) FROM tracks"
+                + " WHERE album_key NOT IN (SELECT album_key FROM art_tried)", null);
+        try { return c.moveToFirst() ? c.getInt(0) : 0; } finally { c.close(); }
+    }
+
+    public int albumCount() {
+        Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(DISTINCT album_key) FROM tracks", null);
+        try { return c.moveToFirst() ? c.getInt(0) : 0; } finally { c.close(); }
+    }
+
+    public void markArtTried(String albumKey) {
+        getWritableDatabase().execSQL("INSERT OR IGNORE INTO art_tried (album_key) VALUES (?)", new Object[]{albumKey});
+    }
+
+    public void clearArtTried() { getWritableDatabase().execSQL("DELETE FROM art_tried"); }
+
+    public String folderOf(String albumKey) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT folder_id FROM tracks WHERE album_key = ? LIMIT 1", new String[]{albumKey});
+        try { return c.moveToFirst() ? c.getString(0) : null; } finally { c.close(); }
+    }
+
+    /** Cover image file id for a folder, also looking one level up (Album/CD1/…). */
+    public String folderImage(String folderId) {
+        for (int i = 0; i < 2 && folderId != null; i++) {
+            Cursor c = getReadableDatabase().rawQuery("SELECT file_id FROM folder_images WHERE folder_id = ?", new String[]{folderId});
+            try { if (c.moveToFirst()) return c.getString(0); } finally { c.close(); }
+            Cursor p = getReadableDatabase().rawQuery("SELECT parent FROM folders WHERE id = ?", new String[]{folderId});
+            try { folderId = p.moveToFirst() ? p.getString(0) : null; } finally { p.close(); }
+        }
+        return null;
+    }
+
+    /** Songs of an album that are on the phone (downloaded first). */
+    public List<Song> albumSongs(String albumKey) {
+        return songs("album_key = ?", new String[]{albumKey}, "dl_state DESC, track");
+    }
 
     // ------------------------------------------------------------------ model
 

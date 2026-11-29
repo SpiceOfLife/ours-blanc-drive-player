@@ -179,6 +179,8 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
             addRow(p, "Update Library", "empty", false, new Item(K_ACTION, "sync", "", false));
         } else if (TagScanner.isRunning() && TagScanner.progress().length() > 0) {
             addRow(p, TagScanner.progress(), null, false, new Item(K_ACTION, "none", "", false)).dim = true;
+        } else if (ArtScanner.isRunning() && ArtScanner.progress().length() > 0) {
+            addRow(p, ArtScanner.progress(), null, false, new Item(K_ACTION, "none", "", false)).dim = true;
         }
     }
 
@@ -588,6 +590,12 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
                 lastRebuild = SystemClock.uptimeMillis();
                 rebuild(p);
             }
+            // new artwork appears as it is found
+            if (!p.nowPlaying && (p.tall || p.spec.type.equals("root")) && (ArtScanner.isRunning() || TagScanner.isRunning())) {
+                screen.invalidate();
+            } else if (p.nowPlaying && np.artKey != null && ArtScanner.isRunning()) {
+                screen.invalidate();
+            }
             handler.postDelayed(this, 500);
         }
     };
@@ -624,6 +632,7 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
         boolean stale = System.currentTimeMillis() - Prefs.lastSync() > 24L * 3600 * 1000;
         if ((empty && Net.online()) || (stale && Net.onWifi())) LibrarySync.start(this);
         else if (Net.onWifi() && db.untaggedCount() > 0) TagScanner.start();
+        else if (db.artPending() > 0) ArtScanner.start();
     }
 
     @Override

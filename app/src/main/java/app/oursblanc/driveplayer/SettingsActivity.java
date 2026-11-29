@@ -22,7 +22,7 @@ import app.oursblanc.driveplayer.ui.Ui;
 
 public class SettingsActivity extends Activity {
     private final Handler handler = new Handler();
-    private TextView used, libStatus, libFolder, dlUsed;
+    private TextView used, libStatus, libFolder, dlUsed, artStatus;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -51,8 +51,19 @@ public class SettingsActivity extends Activity {
                 Ui.row(this, "Update Library Now", null, true, new View.OnClickListener() {
                     public void onClick(View v) { LibrarySync.start(null); refresh(); }
                 })));
+        LinearLayout artRow = Ui.row(this, "Artwork", "", false, null);
+        artStatus = (TextView) artRow.getTag();
+        col.addView(Ui.groupOf(this, artRow,
+                Ui.row(this, "Refresh Artwork", null, true, new View.OnClickListener() {
+                    public void onClick(View v) {
+                        LibraryDb.get(SettingsActivity.this).clearArtTried();
+                        ArtScanner.start();
+                        refresh();
+                    }
+                })));
         col.addView(Ui.footer(this, "Artist and album come from your folders (Artist/Album/01 Title.mp3) and are "
-                + "refined from the songs' own tags and cover art in the background on Wi-Fi."));
+                + "refined from the songs' own tags (MP3 and M4A) on Wi-Fi. Artwork comes from the songs, "
+                + "from a cover.jpg / folder.jpg in the album's Drive folder, or from Drive's thumbnail."));
 
         // Downloads
         col.addView(Ui.sectionHeader(this, "Downloads (SD card)"));
@@ -137,7 +148,11 @@ public class SettingsActivity extends Activity {
         libFolder.setText(Prefs.libraryRootName());
         dlUsed.setText(String.format(Locale.US, "%d songs · %.0f MB", db.count(true), db.downloadedBytes() / 1048576.0));
         used.setText(String.format(Locale.US, "%.0f MB of %s", AudioCache.sizeBytes() / 1048576.0, Prefs.CACHE_NAMES[Prefs.cacheChoice()]));
-        if (LibrarySync.isRunning() || TagScanner.isRunning()) {
+        int albums = db.albumCount();
+        String[] arts = Art.dir().list();
+        int found = arts == null ? 0 : arts.length;
+        artStatus.setText(ArtScanner.isRunning() ? ArtScanner.progress() : Math.min(found, albums) + " of " + albums + " albums");
+        if (LibrarySync.isRunning() || TagScanner.isRunning() || ArtScanner.isRunning()) {
             handler.postDelayed(new Runnable() { public void run() { refresh(); } }, 1000);
         }
     }

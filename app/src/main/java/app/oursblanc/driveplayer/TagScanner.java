@@ -52,14 +52,25 @@ public final class TagScanner {
                 if (local == null && !Net.onWifi()) { progress = "Reading tags paused (Wi-Fi only)"; return; }
                 progress = "Reading tags… " + left + " left";
                 try {
-                    byte[] tag = local != null ? readLocal(local) : readRemote(s.id, s.name);
-                    Id3 t = tag == null ? null : Id3.parse(tag, tag.length);
-                    if (t != null) {
-                        db.applyTags(s.id, t.title, t.artist, t.albumArtist, t.album, t.genre, t.track, t.disc);
-                        LibraryDb.Song u = db.song(s.id);
-                        if (t.picture != null && u != null) Art.save(u.albumKey, t.picture);
+                    if (isMp4(s.name)) {
+                        Mp4Tags m = local != null ? readMp4(local) : Mp4Tags.read(remoteSource(s.id, s.size));
+                        if (m != null) {
+                            db.applyTags(s.id, m.title, m.artist, m.albumArtist, m.album, m.genre, m.track, m.disc);
+                            LibraryDb.Song u = db.song(s.id);
+                            if (m.picture != null && u != null) Art.save(u.albumKey, m.picture);
+                        } else {
+                            db.markTagged(s.id);
+                        }
                     } else {
-                        db.markTagged(s.id);
+                        byte[] tag = local != null ? readLocal(local) : readRemote(s.id, s.name);
+                        Id3 t = tag == null ? null : Id3.parse(tag, tag.length);
+                        if (t != null) {
+                            db.applyTags(s.id, t.title, t.artist, t.albumArtist, t.album, t.genre, t.track, t.disc);
+                            LibraryDb.Song u = db.song(s.id);
+                            if (t.picture != null && u != null) Art.save(u.albumKey, t.picture);
+                        } else {
+                            db.markTagged(s.id);
+                        }
                     }
                 } catch (Exception | OutOfMemoryError e) {
                     Log.d(TAG, "tag read failed for " + s.name + ": " + e);
@@ -71,15 +82,63 @@ public final class TagScanner {
             }
         }
         Log.i(TAG, "tagged " + done + " songs");
+        ArtScanner.start();
     }
 
     /** Pull cover art out of a local file if the album has none yet. */
     public static void artFromFile(String albumKey, File f) {
+        byte[] pic = embeddedPicture(f);
+        if (pic != null) Art.save(albumKey, pic);
+    }
+
+    /** The picture embedded in a local MP3 / M4A, or null. */
+    static byte[] embeddedPicture(File f) {
         try {
+            if (isMp4(f.getName())) {
+                Mp4Tags m = readMp4(f);
+                return m == null ? null : m.picture;
+            }
             byte[] tag = readLocal(f);
             Id3 t = tag == null ? null : Id3.parse(tag, tag.length);
-            if (t != null && t.picture != null) Art.save(albumKey, t.picture);
-        } catch (IOException ignored) { }
+            return t == null ? null : t.picture;
+        } catch (Exception | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    static boolean isMp4(String name) {
+        String n = name.toLowerCase(Locale.US);
+        return n.endsWith(".m4a") || n.endsWith(".mp4") || n.endsWith(".m4b") || n.endsWith(".3gp");
+    }
+
+    /** Read MP4 tags from a local file, closing it afterwards. */
+    static Mp4Tags readMp4(File f) throws IOException {
+        final java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r");
+        try {
+            return Mp4Tags.read(new Mp4Tags.Source() {
+                public long length() throws IOException { return r.length(); }
+                public byte[] read(long off, int len) throws IOException {
+                    int n = (int) Math.max(0, Math.min(len, r.length() - off));
+                    byte[] b = new byte[n];
+                    r.seek(off);
+                    r.readFully(b);
+                    return b;
+                }
+            });
+        } finally {
+            r.close();
+        }
+    }
+
+    static Mp4Tags.Source remoteSource(final String id, final long size) {
+        return new Mp4Tags.Source() {
+            public long length() { return size > 0 ? size : Long.MAX_VALUE / 4; }
+            public byte[] read(long off, int len) throws IOException {
+                byte[] b = range(id, off, off + len - 1);
+                if (b == null) throw new IOException("range failed");
+                return b;
+            }
+        };
     }
 
     private static boolean mayHaveId3(String name) {

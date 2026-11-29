@@ -44,16 +44,39 @@ public final class Art {
             o.inSampleSize = sample;
             Bitmap b = BitmapFactory.decodeByteArray(picture, 0, picture.length, o);
             if (b == null) return;
-            if (b.getWidth() > 300 || b.getHeight() > 300) {
-                float s = 300f / Math.max(b.getWidth(), b.getHeight());
-                Bitmap r = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s), Math.round(b.getHeight() * s), true);
-                if (r != b) b.recycle();
-                b = r;
-            }
-            FileOutputStream out = new FileOutputStream(file(albumKey));
-            try { b.compress(Bitmap.CompressFormat.JPEG, 85, out); } finally { out.close(); }
-            b.recycle();
+            writeScaled(albumKey, b);
         } catch (Exception | OutOfMemoryError ignored) { }
+    }
+
+    /** Save an image file (cover.jpg, Drive thumbnail…) as the album's artwork. */
+    public static void saveFromFile(String albumKey, File src) {
+        if (has(albumKey) || !src.isFile()) return;
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(src.getAbsolutePath(), o);
+            if (o.outWidth <= 0) return;
+            int sample = 1;
+            while (o.outWidth / (sample * 2) >= 300 && o.outHeight / (sample * 2) >= 300) sample *= 2;
+            o = new BitmapFactory.Options();
+            o.inSampleSize = sample;
+            Bitmap b = BitmapFactory.decodeFile(src.getAbsolutePath(), o);
+            if (b == null) return;
+            writeScaled(albumKey, b);
+        } catch (Exception | OutOfMemoryError ignored) { }
+    }
+
+    private static void writeScaled(String albumKey, Bitmap b) throws java.io.IOException {
+        if (b.getWidth() > 300 || b.getHeight() > 300) {
+            float s = 300f / Math.max(b.getWidth(), b.getHeight());
+            Bitmap r = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s), Math.round(b.getHeight() * s), true);
+            if (r != b) b.recycle();
+            b = r;
+        }
+        FileOutputStream out = new FileOutputStream(file(albumKey));
+        try { b.compress(Bitmap.CompressFormat.JPEG, 85, out); } finally { out.close(); }
+        b.recycle();
+        synchronized (Art.class) { memory.clear(); }
     }
 
     /** Artwork scaled to about {@code px}, or null. Call off the UI thread for large lists if possible. */
