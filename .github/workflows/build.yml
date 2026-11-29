@@ -33,17 +33,22 @@ jobs:
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.RAY_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RAY_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/player.keystore"
+            # tolerate spaces / line breaks picked up when the secrets were pasted
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/player.keystore"
+            PASS=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d ' \r\n\t')
+            echo "::add-mask::$PASS"
             echo "PLAYER_KEYSTORE=$RUNNER_TEMP/player.keystore" >> "$GITHUB_ENV"
+            echo "PLAYER_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+            keytool -list -keystore "$RUNNER_TEMP/player.keystore" -storepass "$PASS" > /dev/null \
+              && echo "Signing key OK" || echo "::error::Signing key or password doesn't match"
           else
             echo "::warning::RAY_KEYSTORE_B64 secret not set; APK is signed with a temporary debug key."
           fi
 
       - name: Build APK
-        env:
-          PLAYER_KEYSTORE_PASSWORD: ${{ secrets.RAY_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon :app:assembleRelease
 
       - name: Version
