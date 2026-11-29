@@ -67,6 +67,7 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         Theme.init(this);
         Feedback.init(this);
         db = LibraryDb.get(this);
@@ -575,7 +576,7 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
         screen.setNowPlaying(np);
     }
 
-    private long lastRebuild;
+    private long lastRebuild, lastClock;
 
     private final Runnable tick = new Runnable() {
         public void run() {
@@ -589,6 +590,11 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
                     && SystemClock.uptimeMillis() - lastRebuild > 1500) {
                 lastRebuild = SystemClock.uptimeMillis();
                 rebuild(p);
+            }
+            if (SystemClock.uptimeMillis() - lastClock > 20000) {
+                lastClock = SystemClock.uptimeMillis();
+                screen.refreshBattery();
+                screen.invalidate();
             }
             // new artwork appears as it is found
             if (!p.nowPlaying && (p.tall || p.spec.type.equals("root")) && (ArtScanner.isRunning() || TagScanner.isRunning())) {

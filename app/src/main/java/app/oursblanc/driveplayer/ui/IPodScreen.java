@@ -152,7 +152,7 @@ public class IPodScreen extends View {
         text.setTextSize(Theme.dpf(13));
         text.setTypeface(Theme.MEDIUM);
         text.setTextAlign(Paint.Align.CENTER);
-        String t = TextUtils.ellipsize(page.title == null ? "" : page.title, text, w - Theme.dpf(110), TextUtils.TruncateAt.END).toString();
+        String t = TextUtils.ellipsize(page.title == null ? "" : page.title, text, w - Theme.dpf(150), TextUtils.TruncateAt.END).toString();
         Paint.FontMetrics fm = text.getFontMetrics();
         float ty = bh / 2 - (fm.ascent + fm.descent) / 2;
         c.drawText(t, w / 2f, ty, text);
@@ -172,7 +172,15 @@ public class IPodScreen extends View {
                 c.drawRect(x + s * 0.55f, cy - s / 2, x + s * 0.85f, cy + s / 2, paint);
             }
         }
-        // battery (right)
+        // clock + battery (right) — the Android status bar is hidden
+        float clockRight = w - Theme.dpf(10) - (battery >= 0 ? Theme.dpf(28) : 0);
+        text.setTextSize(Theme.dpf(12));
+        text.setColor(Theme.LABEL2);
+        text.setTextAlign(Paint.Align.RIGHT);
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        c.drawText(String.format(Locale.US, "%d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE)),
+                clockRight, ty, text);
+        text.setTextAlign(Paint.Align.LEFT);
         if (battery >= 0) {
             float bw = Theme.dpf(20), bht = Theme.dpf(9), x = w - Theme.dpf(10) - bw, y = bh / 2 - bht / 2;
             paint.setStyle(Paint.Style.STROKE);
