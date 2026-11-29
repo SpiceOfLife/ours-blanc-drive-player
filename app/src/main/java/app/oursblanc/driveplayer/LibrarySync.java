@@ -47,7 +47,7 @@ public final class LibrarySync {
                     int n = sync(l);
                     result = "Library updated · " + n + " songs";
                     Prefs.setLastSync(System.currentTimeMillis());
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     Log.w(TAG, "sync failed", e);
                     result = "Update failed: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
                 }
@@ -64,94 +64,122 @@ public final class LibrarySync {
         if (l != null) l.onSyncProgress(s, false);
     }
 
-    private static int sync(Listener l) throws IOException, JSONException {
-        report(l, "Reading folders…");
-        Map<String, String[]> folders = new HashMap<String, String[]>(); // id -> {name, parent}
-        listAll("mimeType = '" + FOLDER + "' and trashed = false", "nextPageToken,files(id,name,parents)", folders, null, l);
+    private interface PageHandler { void onPage(JSONArray files) throws JSONException; }
 
-        report(l, "Reading music…");
-        List<JSONObject> files = new ArrayList<JSONObject>();
-        listAll("mimeType contains 'audio/' and trashed = false",
-                "nextPageToken,files(id,name,mimeType,size,parents,modifiedTime)", null, files, l);
+    /**
+     * Folders are read first (small), then music page by page: each page of 400 songs is written
+     * in its own short transaction, so memory stays flat and the UI thread never waits long on
+     * the database (Android 2.3 has one shared SQLite connection, no WAL).
+     */
+    private static int sync(final Listener l) throws IOException, JSONException {
+        report(l, "Reading folders\u2026");
+        final Map<String, String[]> folders = new HashMap<String, String[]>(); // id -> {name, parent}
+        listAll("mimeType = '" + FOLDER + "' and trashed = false", "nextPageToken,files(id,name,parents)", new PageHandler() {
+            public void onPage(JSONArray arr) throws JSONException {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject f = arr.getJSONObject(i);
+                    folders.put(f.getString("id"), new String[]{f.optString("name", ""), firstParent(f)});
+                }
+                report(l, "Reading folders\u2026 " + folders.size());
+            }
+        });
 
-        String root = Prefs.libraryRoot();
-        SQLiteDatabase db = LibraryDb.get().getWritableDatabase();
-        long now = System.currentTimeMillis();
-        int count = 0;
+        final SQLiteDatabase db = LibraryDb.get().getWritableDatabase();
         db.beginTransaction();
         try {
             db.delete("folders", null, null);
+            int n = 0;
             for (Map.Entry<String, String[]> e : folders.entrySet()) {
                 ContentValues v = new ContentValues();
                 v.put("id", e.getKey());
                 v.put("name", e.getValue()[0]);
                 v.put("parent", e.getValue()[1] == null ? "root" : e.getValue()[1]);
                 db.insert("folders", null, v);
-            }
-            Set<String> keep = new HashSet<String>();
-            for (JSONObject f : files) {
-                String name = f.optString("name", "");
-                String mime = f.optString("mimeType", "");
-                if (!Drive.isAudio(name, mime)) continue;
-                String parent = firstParent(f);
-                List<String> path = pathOf(parent, folders);
-                if (root.length() > 0 && !path.contains(root) && !root.equals(parent)) continue;
-                String id = f.getString("id");
-                keep.add(id);
-                ContentValues v = new ContentValues();
-                v.put("name", name);
-                v.put("folder_id", parent == null ? "root" : parent);
-                v.put("size", f.optLong("size", 0));
-                v.put("mime", mime);
-                v.put("seen", now);
-                long modified = parseTime(f.optString("modifiedTime", ""));
-                v.put("modified", modified);
-                int updated = db.update("tracks", v, "id = ?", new String[]{id});
-                if (updated == 0) {
-                    Guess g = guess(name, folderNames(path, folders, root));
-                    v.put("id", id);
-                    v.put("title", g.title);
-                    v.put("artist", g.artist);
-                    v.put("album_artist", g.artist);
-                    v.put("album", g.album);
-                    v.put("album_key", LibraryDb.albumKey(g.album, g.artist));
-                    v.put("track", g.track);
-                    v.put("disc", g.disc);
-                    v.put("added", modified > 0 ? modified : now);
-                    db.insert("tracks", null, v);
+                if (++n % 300 == 0) { // let readers in now and then
+                    db.setTransactionSuccessful();
+                    db.endTransaction();
+                    pause();
+                    db.beginTransaction();
                 }
-                if (++count % 200 == 0) report(l, "Indexing… " + count + " songs");
             }
-            // Remove songs that disappeared from Drive (keep their downloaded files on the SD card)
-            db.delete("tracks", "seen IS NULL OR seen < ?", new String[]{String.valueOf(now)});
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
-        return count;
+
+        final String root = Prefs.libraryRoot();
+        final long now = System.currentTimeMillis();
+        final int[] count = {0};
+        listAll("mimeType contains 'audio/' and trashed = false",
+                "nextPageToken,files(id,name,mimeType,size,parents,modifiedTime)", new PageHandler() {
+            public void onPage(JSONArray arr) throws JSONException {
+                db.beginTransaction();
+                try {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject f = arr.getJSONObject(i);
+                        String name = f.optString("name", "");
+                        String mime = f.optString("mimeType", "");
+                        if (!Drive.isAudio(name, mime)) continue;
+                        String parent = firstParent(f);
+                        List<String> path = pathOf(parent, folders);
+                        if (root.length() > 0 && !path.contains(root) && !root.equals(parent)) continue;
+                        String id = f.getString("id");
+                        ContentValues v = new ContentValues();
+                        v.put("name", name);
+                        v.put("folder_id", parent == null ? "root" : parent);
+                        v.put("size", f.optLong("size", 0));
+                        v.put("mime", mime);
+                        v.put("seen", now);
+                        long modified = parseTime(f.optString("modifiedTime", ""));
+                        v.put("modified", modified);
+                        int updated = db.update("tracks", v, "id = ?", new String[]{id});
+                        if (updated == 0) {
+                            Guess g = guess(name, folderNames(path, folders, root));
+                            v.put("id", id);
+                            v.put("title", g.title);
+                            v.put("artist", g.artist);
+                            v.put("album_artist", g.artist);
+                            v.put("album", g.album);
+                            v.put("album_key", LibraryDb.albumKey(g.album, g.artist));
+                            v.put("track", g.track);
+                            v.put("disc", g.disc);
+                            v.put("added", modified > 0 ? modified : now);
+                            db.insert("tracks", null, v);
+                        }
+                        count[0]++;
+                    }
+                    db.setTransactionSuccessful();
+                } finally {
+                    db.endTransaction();
+                }
+                report(l, "Reading music\u2026 " + count[0] + " songs");
+                pause();
+            }
+        });
+
+        // Remove songs that disappeared from Drive (their downloaded files stay on the SD card)
+        db.delete("tracks", "seen IS NULL OR seen < ?", new String[]{String.valueOf(now)});
+        return count[0];
     }
 
-    private static void listAll(String q, String fields, Map<String, String[]> folders, List<JSONObject> files, Listener l)
-            throws IOException, JSONException {
+    private static void pause() {
+        try { Thread.sleep(60); } catch (InterruptedException ignored) { }
+    }
+
+    private static void listAll(String q, String fields, PageHandler handler) throws IOException, JSONException {
         String pageToken = null;
-        int pages = 0, total = 0;
+        int pages = 0;
         do {
             StringBuilder url = new StringBuilder(Drive.API);
             url.append("?q=").append(Auth.enc(q))
-                    .append("&pageSize=1000&spaces=drive&corpora=user")
+                    .append("&pageSize=400&spaces=drive&corpora=user")
                     .append("&fields=").append(Auth.enc(fields));
             if (pageToken != null) url.append("&pageToken=").append(Auth.enc(pageToken));
             JSONObject j = Drive.getJson(url.toString());
-            JSONArray arr = j.getJSONArray("files");
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject f = arr.getJSONObject(i);
-                if (folders != null) folders.put(f.getString("id"), new String[]{f.optString("name", ""), firstParent(f)});
-                else files.add(f);
-            }
-            total += arr.length();
-            if (files != null) report(l, "Reading music… " + total);
+            handler.onPage(j.getJSONArray("files"));
             pageToken = j.has("nextPageToken") ? j.getString("nextPageToken") : null;
-        } while (pageToken != null && ++pages < 100);
+            j = null; // let the page be collected before fetching the next
+        } while (pageToken != null && ++pages < 500);
     }
 
     private static String firstParent(JSONObject f) {

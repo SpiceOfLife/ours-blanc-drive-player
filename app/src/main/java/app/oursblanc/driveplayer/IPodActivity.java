@@ -583,7 +583,7 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
                 if (PlayerService.current() == null) pop();
                 screen.invalidate();
             } else if ((p.spec.type.equals("root") || p.spec.type.equals("downloaded")
-                    || (p.songs != null && DownloadService.isRunning()))
+                    || (p.songs != null && p.songs.size() <= 300 && DownloadService.isRunning()))
                     && SystemClock.uptimeMillis() - lastRebuild > 1500) {
                 lastRebuild = SystemClock.uptimeMillis();
                 rebuild(p);

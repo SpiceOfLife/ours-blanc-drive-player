@@ -33,7 +33,7 @@ public final class TagScanner {
         running = true;
         new Thread(new Runnable() {
             public void run() {
-                try { scan(); } catch (Exception e) { Log.w(TAG, "scan stopped", e); }
+                try { scan(); } catch (Throwable e) { Log.w(TAG, "scan stopped", e); }
                 progress = "";
                 running = false;
             }
@@ -61,12 +61,13 @@ public final class TagScanner {
                     } else {
                         db.markTagged(s.id);
                     }
-                } catch (IOException e) {
-                    Log.d(TAG, "tag read failed for " + s.name + ": " + e.getMessage());
+                } catch (Exception | OutOfMemoryError e) {
+                    Log.d(TAG, "tag read failed for " + s.name + ": " + e);
                     db.markTagged(s.id); // don't retry forever
                 }
                 left--;
                 done++;
+                try { Thread.sleep(30); } catch (InterruptedException ignored) { }
             }
         }
         Log.i(TAG, "tagged " + done + " songs");
