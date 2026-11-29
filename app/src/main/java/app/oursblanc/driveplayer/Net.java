@@ -35,13 +35,28 @@ public final class Net {
 
     private Net() {}
 
+    private static Context app;
+
     public static void init(Context c) {
+        app = c.getApplicationContext();
         System.setProperty("http.keepAlive", "false");
         try {
             extendedFactory = buildFactory(c);
         } catch (Exception e) {
             Log.w(TAG, "extended trust unavailable", e);
         }
+    }
+
+    public static boolean online() {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
+        return ni != null && ni.isConnected();
+    }
+
+    public static boolean onWifi() {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
+        return ni != null && ni.isConnected() && ni.getType() == android.net.ConnectivityManager.TYPE_WIFI;
     }
 
     /** Open a connection; on a trust failure, the caller retries via {@link #open(String, boolean)}. */

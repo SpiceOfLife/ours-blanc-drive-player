@@ -40,9 +40,18 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     public interface Listener { void onPlayerChanged(); }
 
     public static final class Track {
-        public final String id, name;
-        public Track(String id, String name) { this.id = id; this.name = name; }
+        public final String id, name, artist, album, albumKey;
+        private final String title;
+
+        public Track(String id, String name) { this(id, name, null, null, null, null); }
+
+        public Track(String id, String name, String title, String artist, String album, String albumKey) {
+            this.id = id; this.name = name; this.title = title;
+            this.artist = artist; this.album = album; this.albumKey = albumKey;
+        }
+
         public String title() {
+            if (title != null && title.length() > 0) return title;
             int dot = name.lastIndexOf('.');
             return dot > 0 ? name.substring(0, dot) : name;
         }
@@ -66,6 +75,10 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     }
 
     public static String folder() { return folderName; }
+
+    /** 1-based position in the queue and its length, for "3 of 12". */
+    public static synchronized int queueIndex() { return position + 1; }
+    public static synchronized int queueSize() { return order.size(); }
     public static String status() { return status; }
     public static boolean isPlaying() { return running != null && running.playing; }
     public static boolean isPreparing() { return running != null && running.preparing; }
@@ -130,6 +143,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     private AudioManager audio;
     private WifiManager.WifiLock wifiLock;
     private boolean playing, preparing, pausedByFocus, foreground;
+    private int skipped;
     private int duration;
     private BroadcastReceiver noisy;
 
@@ -187,18 +201,21 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
             notifyListeners();
             return;
         }
-        File cached = AudioCache.complete(t.id);
+        File local = Downloads.localFile(t.id);
         String source;
-        if (cached.isFile()) {
-            source = cached.getAbsolutePath();
-            AudioCache.touch(t.id);
+        if (local != null) {
+            source = local.getAbsolutePath();
+            if (local.getPath().startsWith(AudioCache.dir().getPath())) AudioCache.touch(t.id);
+            skipped = 0;
         } else {
-            if (Prefs.wifiOnly() && !onWifi()) {
-                status = "Not cached — Wi-Fi only is on";
+            boolean blocked = !Net.online() || (Prefs.wifiOnly() && !onWifi());
+            if (blocked) {
+                status = Net.online() ? "Not downloaded \u2014 Wi-Fi only is on" : "Not downloaded \u2014 offline";
                 notifyListeners();
-                next(false);
+                if (++skipped < order.size()) next(false); else { skipped = 0; stopAll(); }
                 return;
             }
+            skipped = 0;
             source = StreamProxy.get().url(t.id, t.name);
             if (wifiLock != null) wifiLock.acquire();
         }
@@ -212,7 +229,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
             player.setDataSource(source);
             preparing = true;
             duration = 0;
-            status = cached.isFile() ? "Offline" : "Streaming…";
+            status = local != null ? "" : "Streaming\u2026";
             player.prepareAsync();
         } catch (Exception e) {
             Log.w(TAG, "setDataSource failed", e);
@@ -229,7 +246,11 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
         duration = Math.max(0, mp.getDuration());
         mp.start();
         playing = true;
-        status = AudioCache.has(current() == null ? "" : current().id) ? "Offline" : "Streaming";
+        status = "";
+        if (LibraryDb.get() != null && current() != null) {
+            final String playedId = current().id;
+            new Thread(new Runnable() { public void run() { LibraryDb.get().markPlayed(playedId); } }).start();
+        }
         goForeground(current());
         notifyListeners();
     }
@@ -351,9 +372,9 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     private void goForeground(Track t) {
         if (t == null) return;
         PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, NowPlayingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), 0);
+                new Intent(this, IPodActivity.class).putExtra("nowPlaying", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), 0);
         String title = t.title();
-        String text = (playing ? "Playing" : (preparing ? "Loading" : "Paused")) + " · " + folderName;
+        String text = (t.artist != null ? t.artist : folderName) + (playing ? "" : (preparing ? " \u00B7 Loading" : " \u00B7 Paused"));
         Notification n;
         if (Build.VERSION.SDK_INT >= 11) {
             n = new Notification.Builder(this)

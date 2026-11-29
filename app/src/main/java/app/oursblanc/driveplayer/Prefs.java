@@ -21,6 +21,23 @@ public final class Prefs {
     public static boolean wifiOnly() { return sp.getBoolean("wifiOnly", false); }
     public static void setWifiOnly(boolean v) { sp.edit().putBoolean("wifiOnly", v).commit(); }
 
+    /** Drive folder id the library is limited to ("" = all of My Drive). */
+    public static String libraryRoot() { return sp.getString("libRoot", ""); }
+    public static String libraryRootName() { return sp.getString("libRootName", "All of My Drive"); }
+    public static void setLibraryRoot(String id, String name) { sp.edit().putString("libRoot", id).putString("libRootName", name).commit(); }
+
+    public static long lastSync() { return sp.getLong("lastSync", 0); }
+    public static void setLastSync(long t) { sp.edit().putLong("lastSync", t).commit(); }
+
+    public static boolean downloadWifiOnly() { return sp.getBoolean("dlWifi", true); }
+    public static void setDownloadWifiOnly(boolean v) { sp.edit().putBoolean("dlWifi", v).commit(); }
+
+    public static boolean clicker() { return sp.getBoolean("clicker", true); }
+    public static void setClicker(boolean v) { sp.edit().putBoolean("clicker", v).commit(); }
+
+    public static boolean haptics() { return sp.getBoolean("haptics", true); }
+    public static void setHaptics(boolean v) { sp.edit().putBoolean("haptics", v).commit(); }
+
     public static boolean shuffle() { return sp.getBoolean("shuffle", false); }
     public static void setShuffle(boolean v) { sp.edit().putBoolean("shuffle", v).commit(); }
 

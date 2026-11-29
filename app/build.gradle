@@ -11,8 +11,8 @@ android {
         minSdk 10          // Android 2.3.3+ (Xperia ray SO-03C runs 2.3.4)
         //noinspection ExpiredTargetSdkVersion — built for Android 2.3 devices
         targetSdk 10       // keeps the hardware MENU key and pre-runtime-permission behaviour
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 2
+        versionName "0.2.0"
     }
 
     // Release key from the environment (GitHub Secrets in CI); debug key otherwise.

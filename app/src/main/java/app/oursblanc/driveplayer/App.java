@@ -13,5 +13,6 @@ public class App extends Application {
         Auth.init(this);
         Net.init(this);
         AudioCache.init(this);
+        LibraryDb.get(this);
     }
 }

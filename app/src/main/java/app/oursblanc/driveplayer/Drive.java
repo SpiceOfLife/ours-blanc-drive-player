@@ -17,7 +17,7 @@ public final class Drive {
     public static final String ROOT = "root";
     public static final String SHARED = "shared";
     private static final String FOLDER = "application/vnd.google-apps.folder";
-    private static final String API = "https://www.googleapis.com/drive/v3/files";
+    static final String API = "https://www.googleapis.com/drive/v3/files";
 
     private Drive() {}
 
@@ -91,7 +91,7 @@ public final class Drive {
         return API + "/" + fileId + "?alt=media&supportsAllDrives=true";
     }
 
-    private static JSONObject getJson(final String url) throws IOException {
+    static JSONObject getJson(final String url) throws IOException {
         for (int attempt = 0; attempt < 2; attempt++) {
             final String token = Auth.token();
             HttpURLConnection c = Net.execute(new Net.Request() {
