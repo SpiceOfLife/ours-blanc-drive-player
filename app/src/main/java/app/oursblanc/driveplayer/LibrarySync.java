@@ -42,6 +42,7 @@ public final class LibrarySync {
         running = true;
         new Thread(new Runnable() {
             public void run() {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 String result;
                 try {
                     int n = sync(l);

@@ -412,45 +412,9 @@ public class IPodScreen extends View {
     private boolean dragging;
     private float dragAccum;
 
+    /** The screen is display-only: everything is done with the click wheel, like a real iPod. */
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (page == null || page.nowPlaying) return true;
-        switch (e.getAction()) {
-            case MotionEvent.ACTION_DOWN:
-                downY = lastY = e.getY();
-                dragging = false;
-                dragAccum = 0;
-                return true;
-            case MotionEvent.ACTION_MOVE: {
-                float dy = e.getY() - lastY;
-                lastY = e.getY();
-                if (!dragging && Math.abs(e.getY() - downY) > Theme.dpf(8)) dragging = true;
-                if (dragging) {
-                    dragAccum -= dy;
-                    int rows = (int) (dragAccum / rowH());
-                    if (rows != 0) {
-                        dragAccum -= rows * rowH();
-                        int vis = visibleRows();
-                        page.top = Math.max(0, Math.min(page.top + rows, Math.max(0, page.rows.size() - vis)));
-                        if (page.selected < page.top) page.selected = page.top;
-                        if (page.selected >= page.top + vis) page.selected = page.top + vis - 1;
-                        invalidate();
-                    }
-                }
-                return true;
-            }
-            case MotionEvent.ACTION_UP:
-                if (!dragging && e.getY() > barH()) {
-                    int idx = page.top + (int) ((e.getY() - barH()) / rowH());
-                    if (idx >= 0 && idx < page.rows.size()) {
-                        page.selected = idx;
-                        invalidate();
-                        if (listener != null) listener.onRowTapped(idx);
-                    }
-                }
-                return true;
-            default:
-                return true;
-        }
+        return true; // swallow touches
     }
 }

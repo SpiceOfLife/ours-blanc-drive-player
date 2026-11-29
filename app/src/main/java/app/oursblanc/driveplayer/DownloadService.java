@@ -65,6 +65,8 @@ public class DownloadService extends Service implements Runnable {
 
     @Override
     public void run() {
+        // Low priority: on Android 2.3 background threads get a small CPU share, so the UI stays smooth
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
         LibraryDb db = LibraryDb.get(this);
         int done = 0, failed = 0;
         while (!stop) {
@@ -129,7 +131,12 @@ public class DownloadService extends Service implements Runnable {
                 try {
                     byte[] buf = new byte[32 * 1024];
                     int n;
-                    while (!stop && (n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    long sinceNap = 0;
+                    while (!stop && (n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        sinceNap += n;
+                        if (sinceNap >= 256 * 1024) { sinceNap = 0; Thread.yield(); }
+                    }
                 } finally {
                     out.close();
                     in.close();

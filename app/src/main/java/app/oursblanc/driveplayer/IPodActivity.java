@@ -78,7 +78,6 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF0B0B0C);
         screen = new IPodScreen(this);
-        screen.setListener(this);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.47f);
         sp.setMargins(Theme.dp(10), Theme.dp(10), Theme.dp(10), Theme.dp(4));
         root.addView(screen, sp);
@@ -577,6 +576,7 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
     }
 
     private long lastRebuild, lastClock;
+    private boolean wasBusy;
 
     private final Runnable tick = new Runnable() {
         public void run() {
@@ -585,11 +585,17 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
             if (p.nowPlaying) {
                 if (PlayerService.current() == null) pop();
                 screen.invalidate();
-            } else if ((p.spec.type.equals("root") || p.spec.type.equals("downloaded")
-                    || (p.songs != null && p.songs.size() <= 300 && DownloadService.isRunning()))
-                    && SystemClock.uptimeMillis() - lastRebuild > 1500) {
-                lastRebuild = SystemClock.uptimeMillis();
-                rebuild(p);
+            } else {
+                boolean libraryBusy = LibrarySync.isRunning() || TagScanner.isRunning() || ArtScanner.isRunning();
+                long since = SystemClock.uptimeMillis() - lastRebuild;
+                // Only pages whose content is a status line refresh themselves, and not too often
+                boolean justFinished = wasBusy && !libraryBusy;
+                wasBusy = libraryBusy;
+                if ((p.spec.type.equals("root") && ((libraryBusy && since > 2000) || justFinished))
+                        || (p.spec.type.equals("downloaded") && since > 3000)) {
+                    lastRebuild = SystemClock.uptimeMillis();
+                    rebuild(p);
+                }
             }
             if (SystemClock.uptimeMillis() - lastClock > 20000) {
                 lastClock = SystemClock.uptimeMillis();
@@ -609,6 +615,8 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
     @Override
     public void onPlayerChanged() {
         updateNowPlaying();
+        Page p = top();
+        if (!p.nowPlaying && p.spec.type.equals("root")) rebuild(p); // "Now Playing" row comes and goes
         screen.invalidate();
     }
 

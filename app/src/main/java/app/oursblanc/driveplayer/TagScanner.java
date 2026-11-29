@@ -33,6 +33,7 @@ public final class TagScanner {
         running = true;
         new Thread(new Runnable() {
             public void run() {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 try { scan(); } catch (Throwable e) { Log.w(TAG, "scan stopped", e); }
                 progress = "";
                 running = false;
