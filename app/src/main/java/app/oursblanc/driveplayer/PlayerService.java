@@ -103,6 +103,51 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
 
     public static void seekTo(int ms) { if (running != null) running.seek(ms); }
 
+    // ------------------------------------------------------------------ ear-copy tools: speed + A-B repeat
+
+    private static float speed = 1f;
+    private static int loopA = -1, loopB = -1;
+
+    public static float speed() { return speed; }
+    public static int loopA() { return loopA; }
+    public static int loopB() { return loopB; }
+
+    /** 0.5 … 1.5, pitch kept. MP3 only (Android 2.3 has no built-in speed control). */
+    public static void setSpeed(float r) {
+        speed = Math.round(Math.max(0.5f, Math.min(1.5f, r)) * 20) / 20f;
+        if (running != null) running.applySpeed();
+    }
+
+    public static void setA() {
+        if (running == null || current() == null) return;
+        loopA = running.safePosition();
+        if (loopB >= 0 && loopB <= loopA + 200) loopB = -1;
+        running.notifyListeners();
+    }
+
+    public static void setB() {
+        if (running == null || current() == null) return;
+        int a = Math.max(0, loopA), pos = running.safePosition();
+        if (pos <= a + 200) return;
+        loopA = a;
+        loopB = pos;
+        running.seek(a);
+        running.armLoop();
+    }
+
+    /** Fine-tune B (or A while only A is set) by 0.1 s per step. */
+    public static void nudgeLoop(int steps) {
+        if (running == null) return;
+        if (loopB >= 0) loopB = Math.max(loopA + 200, Math.min(running.duration > 0 ? running.duration : Integer.MAX_VALUE, loopB + steps * 100));
+        else if (loopA >= 0) { loopA = Math.max(0, loopA + steps * 100); running.seek(loopA); }
+        running.notifyListeners();
+    }
+
+    public static void clearLoop() {
+        loopA = -1; loopB = -1;
+        if (running != null) running.notifyListeners();
+    }
+
     public static void setShuffle(boolean on) {
         Prefs.setShuffle(on);
         synchronized (PlayerService.class) {
@@ -140,6 +185,9 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
 
     private final Handler handler = new Handler();
     private MediaPlayer player;
+    private SpeedEngine engine;
+    private String source;
+    private boolean sourceIsUrl;
     private AudioManager audio;
     private WifiManager.WifiLock wifiLock;
     private boolean playing, preparing, pausedByFocus, foreground;
@@ -214,7 +262,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
             return;
         }
         File local = Downloads.localFile(t.id);
-        String source;
+        loopA = -1; loopB = -1;
         if (local != null) {
             source = local.getAbsolutePath();
             if (local.getPath().startsWith(AudioCache.dir().getPath())) AudioCache.touch(t.id);
@@ -230,6 +278,13 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
             skipped = 0;
             source = StreamProxy.get().url(t.id, t.name);
             if (wifiLock != null) wifiLock.acquire();
+        }
+        sourceIsUrl = local == null;
+        if (speed != 1f && SpeedEngine.supports(t.name)) {
+            startEngine(0, true);
+            goForeground(t);
+            notifyListeners();
+            return;
         }
         player = new MediaPlayer();
         player.setAudioStreamType(AudioManager.STREAM_MUSIC);
@@ -287,11 +342,18 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     }
 
     private void toggle() {
-        if (player == null) { startCurrent(); return; }
+        if (player == null && engine == null) { startCurrent(); return; }
         if (playing) pause(); else resume();
     }
 
     private void pause() {
+        if (engine != null && playing) {
+            engine.pause();
+            playing = false;
+            goForeground(current());
+            notifyListeners();
+            return;
+        }
         if (player != null && playing) {
             player.pause();
             playing = false;
@@ -301,11 +363,12 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     }
 
     private void resume() {
-        if (player == null || preparing) return;
+        if ((player == null && engine == null) || preparing) return;
         if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
                 != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return;
-        player.start();
+        if (engine != null) engine.resume(); else player.start();
         playing = true;
+        if (loopB >= 0) armLoop();
         goForeground(current());
         notifyListeners();
     }
@@ -321,7 +384,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     }
 
     private void previous() {
-        if (player != null && safePosition() > 3000) { seek(0); return; }
+        if ((player != null || engine != null) && safePosition() > 3000) { seek(0); return; }
         synchronized (PlayerService.class) {
             if (order.isEmpty()) return;
             position = position > 0 ? position - 1 : order.size() - 1;
@@ -330,6 +393,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     }
 
     private void seek(int ms) {
+        if (engine != null) { engine.seek(ms); notifyListeners(); return; }
         if (player != null && !preparing) {
             try { player.seekTo(ms); } catch (IllegalStateException ignored) { }
             notifyListeners();
@@ -337,8 +401,76 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     }
 
     private int safePosition() {
+        if (engine != null) return preparing ? 0 : engine.positionMs();
         try { return player == null || preparing ? 0 : player.getCurrentPosition(); }
         catch (IllegalStateException e) { return 0; }
+    }
+
+    private void startEngine(int startMs, boolean autoplay) {
+        preparing = true;
+        duration = 0;
+        status = sourceIsUrl ? "Streaming\u2026" : "";
+        final boolean play = autoplay;
+        engine = new SpeedEngine(source, sourceIsUrl, startMs, speed, new SpeedEngine.Listener() {
+            public void onReady(final SpeedEngine e) {
+                handler.post(new Runnable() { public void run() {
+                    if (e != engine) return;
+                    preparing = false;
+                    duration = e.durationMs();
+                    status = "";
+                    if (play) { playing = true; } else { e.pause(); playing = false; }
+                    goForeground(current());
+                    notifyListeners();
+                } });
+            }
+            public void onComplete(final SpeedEngine e) {
+                handler.post(new Runnable() { public void run() { if (e == engine) onCompletion(null); } });
+            }
+            public void onError(final SpeedEngine e, final String msg) {
+                handler.post(new Runnable() { public void run() {
+                    if (e != engine) return;
+                    status = "Speed control can't play this file";
+                    speed = 1f;
+                    int pos = e.positionMs();
+                    releasePlayer();
+                    startCurrent();
+                    if (pos > 0) handler.postDelayed(new Runnable() { public void run() { seek(pos); } }, 800);
+                } });
+            }
+        });
+        if (!play) engine.pause();
+    }
+
+    /** Switches to the speed engine when needed (keeps position and play state). */
+    private void applySpeed() {
+        Track t = current();
+        if (engine != null) { engine.setRate(speed); notifyListeners(); return; }
+        if (player == null || t == null || speed == 1f) { notifyListeners(); return; }
+        if (!SpeedEngine.supports(t.name)) {
+            status = "Speed works with MP3 files";
+            notifyListeners();
+            return;
+        }
+        int pos = safePosition();
+        boolean wasPlaying = playing;
+        releasePlayer();
+        startEngine(pos, wasPlaying);
+        notifyListeners();
+    }
+
+    private final Runnable loopCheck = new Runnable() {
+        public void run() {
+            if (loopA >= 0 && loopB > loopA && (player != null || engine != null) && playing && !preparing) {
+                if (safePosition() >= loopB) seek(loopA);
+                handler.postDelayed(this, 40);
+            }
+        }
+    };
+
+    private void armLoop() {
+        handler.removeCallbacks(loopCheck);
+        handler.post(loopCheck);
+        notifyListeners();
     }
 
     private void stopAll() {
@@ -351,6 +483,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
     }
 
     private void releasePlayer() {
+        if (engine != null) { engine.release(); engine = null; }
         if (player != null) {
             try { player.reset(); } catch (IllegalStateException ignored) { }
             player.release();

@@ -11,8 +11,8 @@ android {
         minSdk 10          // Android 2.3.3+ (Xperia ray SO-03C runs 2.3.4)
         //noinspection ExpiredTargetSdkVersion — built for Android 2.3 devices
         targetSdk 10       // keeps the hardware MENU key and pre-runtime-permission behaviour
-        versionCode 8
-        versionName "0.4.3"
+        versionCode 9
+        versionName "0.5.0"
     }
 
     // Release key from the environment (GitHub Secrets in CI); debug key otherwise.
@@ -47,4 +47,9 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
+}
+
+dependencies {
+    // Pure-Java MP3 decoder (LGPL-2.1) for variable-speed playback on Android 2.3
+    implementation "javazoom:jlayer:1.0.1"
 }

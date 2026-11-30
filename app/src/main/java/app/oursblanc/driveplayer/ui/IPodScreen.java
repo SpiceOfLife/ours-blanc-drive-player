@@ -49,8 +49,10 @@ public class IPodScreen extends View {
         public String title = "", artist = "", album = "", artKey, counter = "", status = "";
         public int positionMs, durationMs;
         public boolean playing;
-        public int mode;            // 0 progress, 1 volume, 2 scrub
+        public int mode;            // 0 progress, 1 volume, 2 scrub, 3 speed, 4 A-B repeat
         public float volume;
+        public float speed = 1f;
+        public int loopA = -1, loopB = -1;
     }
 
     public interface Listener {
@@ -346,7 +348,14 @@ public class IPodScreen extends View {
         float barY = h - Theme.dpf(30), left = pad + Theme.dpf(38), right = w - pad - Theme.dpf(42);
         text.setTextSize(Theme.dpf(11));
         text.setColor(Theme.LABEL2);
-        if (np.mode == 1) {
+        if (np.mode == 3) {
+            c.drawText("50%", pad, barY + Theme.dpf(4), text);
+            drawBar(c, left, right, barY, (np.speed - 0.5f), Theme.ORANGE, true);
+            paint.setColor(Theme.LABEL2); // 100 % tick
+            float tickX = left + (right - left) * 0.5f;
+            c.drawRect(tickX - 1, barY - Theme.dpf(6), tickX + 1, barY + Theme.dpf(6), paint);
+            c.drawText("150%", right + Theme.dpf(6), barY + Theme.dpf(4), text);
+        } else if (np.mode == 1) {
             float vx = pad + Theme.dpf(6);
             paint.setColor(Theme.LABEL2);
             c.drawRect(vx, barY - Theme.dpf(3), vx + Theme.dpf(5), barY + Theme.dpf(3), paint);
@@ -355,13 +364,40 @@ public class IPodScreen extends View {
         } else {
             float frac = np.durationMs > 0 ? Math.min(1f, np.positionMs / (float) np.durationMs) : 0f;
             c.drawText(fmt(np.positionMs), pad, barY + Theme.dpf(4), text);
-            drawBar(c, left, right, barY, frac, np.mode == 2 ? Theme.ORANGE : Theme.BLUE, np.mode == 2);
+            if (np.loopA >= 0 && np.durationMs > 0) { // A-B range
+                float a = left + (right - left) * Math.min(1f, np.loopA / (float) np.durationMs);
+                float bEnd = np.loopB >= 0 ? np.loopB : np.positionMs;
+                float bx = left + (right - left) * Math.min(1f, bEnd / (float) np.durationMs);
+                paint.setColor(0x6630D158);
+                rect.set(a, barY - Theme.dpf(6), Math.max(a + 2, bx), barY + Theme.dpf(6));
+                c.drawRect(rect, paint);
+            }
+            drawBar(c, left, right, barY, frac, np.mode == 2 ? Theme.ORANGE : np.mode == 4 ? Theme.GREEN : Theme.BLUE, np.mode == 2 || np.mode == 4);
+            if (np.durationMs > 0) {
+                text.setTextAlign(Paint.Align.CENTER);
+                text.setColor(Theme.GREEN);
+                if (np.loopA >= 0) c.drawText("A", left + (right - left) * Math.min(1f, np.loopA / (float) np.durationMs), barY + Theme.dpf(17), text);
+                if (np.loopB >= 0) c.drawText("B", left + (right - left) * Math.min(1f, np.loopB / (float) np.durationMs), barY + Theme.dpf(17), text);
+                text.setTextAlign(Paint.Align.LEFT);
+                text.setColor(Theme.LABEL2);
+            }
             String rem = np.durationMs > 0 ? "-" + fmt(Math.max(0, np.durationMs - np.positionMs)) : "";
             c.drawText(rem, right + Theme.dpf(6), barY + Theme.dpf(4), text);
         }
         if (np.counter.length() > 0) {
             text.setTextAlign(Paint.Align.CENTER);
-            c.drawText(np.mode == 2 ? "Scrubbing — turn the wheel" : np.mode == 1 ? "Volume" : np.counter,
+            String label;
+            if (np.mode == 2) label = "Scrubbing — turn the wheel";
+            else if (np.mode == 1) label = "Volume";
+            else if (np.mode == 3) label = "Speed " + Math.round(np.speed * 100) + "%";
+            else if (np.mode == 4) label = np.loopB >= 0 ? "A-B Repeat · turn to fine-tune B"
+                    : np.loopA >= 0 ? "\u23ED Set B · turn to fine-tune A" : "\u23EE Set A   \u23ED Set B";
+            else {
+                label = np.counter;
+                if (np.speed != 1f) label += "  ·  " + Math.round(np.speed * 100) + "%";
+                if (np.loopB >= 0) label += "  ·  A-B";
+            }
+            c.drawText(label,
                     w / 2f, barY - Theme.dpf(14), text);
             text.setTextAlign(Paint.Align.LEFT);
         }

@@ -210,6 +210,12 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
             if (s.dlState == LibraryDb.DL_DONE) anyDl = true; else allDl = false;
             if (s.dlState == LibraryDb.DL_QUEUED) anyQueued = true;
         }
+        PlayerService.Track cur = PlayerService.current();
+        if (cur != null && target.kind == K_SONG_ID && cur.id.equals(target.key)) {
+            if (PlayerService.loopA() >= 0) addRow(p, "Clear A-B Repeat", null, false, new Item(K_ACTION, "optClearAB", "", false));
+            if (PlayerService.speed() != 1f) addRow(p, "Reset Speed", Math.round(PlayerService.speed() * 100) + "%", false,
+                    new Item(K_ACTION, "optResetSpeed", "", false));
+        }
         addRow(p, "Play", null, false, new Item(K_ACTION, "optPlay", "", false));
         if (songs.size() > 1) addRow(p, "Shuffle", null, false, new Item(K_ACTION, "optShuffle", "", false));
         addRow(p, "Add to On-The-Go", null, false, new Item(K_ACTION, "optOtg", "", false));
@@ -385,6 +391,8 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
             else if (a.equals("optOtg")) { db.otgAdd(songs); toastRow("Added to On-The-Go"); }
             else if (a.equals("optDownload")) { Downloads.queue(this, songs); toastRow("Downloading " + songs.size() + (songs.size() == 1 ? " song" : " songs")); }
             else if (a.equals("optRemove")) { Downloads.remove(songs); toastRow("Removed from SD card"); }
+            else if (a.equals("optClearAB")) PlayerService.clearLoop();
+            else if (a.equals("optResetSpeed")) PlayerService.setSpeed(1f);
             rebuild(top());
         }
     }
@@ -435,7 +443,14 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
         Page p = top();
         Feedback.tick();
         if (p.nowPlaying) {
-            if (np.mode == 2) { // scrub
+            if (np.mode == 3) { // speed
+                PlayerService.setSpeed(PlayerService.speed() + steps * 0.05f);
+                np.speed = PlayerService.speed();
+                modeUntil = SystemClock.uptimeMillis() + 8000;
+            } else if (np.mode == 4) { // A-B fine-tune
+                PlayerService.nudgeLoop(steps);
+                modeUntil = SystemClock.uptimeMillis() + 30000;
+            } else if (np.mode == 2) { // scrub
                 int base = pendingSeekMs >= 0 ? pendingSeekMs : PlayerService.positionMs();
                 pendingSeekMs = Math.max(0, Math.min(PlayerService.durationMs(), base + steps * 2000));
                 np.positionMs = pendingSeekMs;
@@ -496,8 +511,8 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
         Feedback.press();
         Page p = top();
         if (p.nowPlaying) {
-            np.mode = np.mode == 2 ? 0 : 2;
-            modeUntil = SystemClock.uptimeMillis() + 4000;
+            np.mode = np.mode == 2 ? 3 : np.mode == 3 ? 4 : np.mode == 4 ? 0 : 2;
+            modeUntil = SystemClock.uptimeMillis() + (np.mode == 4 ? 30000 : np.mode == 3 ? 8000 : 4000);
             screen.invalidate();
             return;
         }
@@ -539,14 +554,24 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
     }
 
     @Override
-    public void onNext() { Feedback.press(); if (PlayerService.current() != null) PlayerService.command(this, PlayerService.ACTION_NEXT); }
+    public void onNext() {
+        Feedback.press();
+        if (abMode()) { PlayerService.setB(); modeUntil = SystemClock.uptimeMillis() + 30000; return; }
+        if (PlayerService.current() != null) PlayerService.command(this, PlayerService.ACTION_NEXT);
+    }
+
+    private boolean abMode() { return top().nowPlaying && np.mode == 4 && PlayerService.current() != null; }
 
     @Override
-    public void onPrev() { Feedback.press(); if (PlayerService.current() != null) PlayerService.command(this, PlayerService.ACTION_PREV); }
+    public void onPrev() {
+        Feedback.press();
+        if (abMode()) { PlayerService.setA(); modeUntil = SystemClock.uptimeMillis() + 30000; return; }
+        if (PlayerService.current() != null) PlayerService.command(this, PlayerService.ACTION_PREV);
+    }
 
     @Override
     public void onSeekHold(int direction) {
-        if (PlayerService.current() == null) return;
+        if (PlayerService.current() == null || abMode()) return;
         Feedback.tick();
         PlayerService.seekTo(Math.max(0, PlayerService.positionMs() + direction * 5000));
     }
@@ -570,6 +595,9 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
         np.durationMs = PlayerService.durationMs();
         if (pendingSeekMs < 0) np.positionMs = PlayerService.positionMs();
         np.counter = PlayerService.queueIndex() + " of " + PlayerService.queueSize();
+        np.speed = PlayerService.speed();
+        np.loopA = PlayerService.loopA();
+        np.loopB = PlayerService.loopB();
         np.status = PlayerService.isPreparing() ? "Loading…" : PlayerService.status();
         if (np.mode != 0 && SystemClock.uptimeMillis() > modeUntil) np.mode = 0;
         screen.setNowPlaying(np);
