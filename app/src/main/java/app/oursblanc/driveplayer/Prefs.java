@@ -26,6 +26,13 @@ public final class Prefs {
     public static String libraryRootName() { return sp.getString("libRootName", "All of My Drive"); }
     public static void setLibraryRoot(String id, String name) { sp.edit().putString("libRoot", id).putString("libRootName", name).commit(); }
 
+    /** Drive Changes API cursor: only files changed after this point are fetched on the next update. */
+    public static String changesToken() { return sp.getString("changesToken", ""); }
+    public static void setChangesToken(String t) { sp.edit().putString("changesToken", t == null ? "" : t).commit(); }
+
+    public static long lastCheck() { return sp.getLong("lastCheck", 0); }
+    public static void setLastCheck(long t) { sp.edit().putLong("lastCheck", t).commit(); }
+
     public static long lastSync() { return sp.getLong("lastSync", 0); }
     public static void setLastSync(long t) { sp.edit().putLong("lastSync", t).commit(); }
 

@@ -48,8 +48,11 @@ public class SettingsActivity extends Activity {
         LinearLayout statusRow = Ui.row(this, "Songs", "", false, null);
         libStatus = (TextView) statusRow.getTag();
         col.addView(Ui.groupOf(this, folderRow, statusRow,
-                Ui.row(this, "Update Library Now", null, true, new View.OnClickListener() {
+                Ui.row(this, "Check for New Music", null, true, new View.OnClickListener() {
                     public void onClick(View v) { LibrarySync.start(null); refresh(); }
+                }),
+                Ui.row(this, "Rebuild Library", null, true, new View.OnClickListener() {
+                    public void onClick(View v) { LibrarySync.startFull(null); refresh(); }
                 })));
         LinearLayout artRow = Ui.row(this, "Artwork", "", false, null);
         artStatus = (TextView) artRow.getTag();
@@ -184,7 +187,7 @@ public class SettingsActivity extends Activity {
                                     public void onClick(DialogInterface d, int which) {
                                         if (which == 0) Prefs.setLibraryRoot("", names[0]);
                                         else Prefs.setLibraryRoot(folders.get(which - 1).id, names[which]);
-                                        LibrarySync.start(null);
+                                        LibrarySync.startFull(null);
                                         refresh();
                                     }
                                 }).show();

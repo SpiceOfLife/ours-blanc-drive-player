@@ -671,8 +671,11 @@ public class IPodActivity extends Activity implements ClickWheel.Listener, IPodS
     private void maybeSync() {
         if (!Auth.isLinked() || LibrarySync.isRunning()) return;
         boolean empty = db.count(false) == 0;
-        boolean stale = System.currentTimeMillis() - Prefs.lastSync() > 24L * 3600 * 1000;
-        if ((empty && Net.online()) || (stale && Net.onWifi())) LibrarySync.start(this);
+        boolean hasCursor = Prefs.changesToken().length() > 0;
+        // only ask Drive what changed (one small request), at most every 5 minutes
+        boolean due = System.currentTimeMillis() - Prefs.lastCheck() > 5L * 60 * 1000;
+        if (!empty && !hasCursor && Net.online()) LibrarySync.adoptCursor(); // library from an older version
+        if ((empty || (hasCursor && due)) && Net.online()) LibrarySync.start(this);
         else if (Net.onWifi() && db.untaggedCount() > 0) TagScanner.start();
         else if (db.artPending() > 0) ArtScanner.start();
     }
